@@ -41,7 +41,7 @@ export function App({
 
   return (
     <div className="min-h-dvh bg-[#f3efe6] text-stone-900">
-      <main className="mx-auto flex w-full max-w-xl flex-col gap-5 px-4 py-6 pb-28">
+      <main className="mx-auto flex w-full min-w-0 max-w-xl flex-col gap-5 px-4 py-6 pb-28">
         {view === 'home' ? (
           <>
             <header className="flex items-start justify-between gap-3">
@@ -93,9 +93,9 @@ export function App({
                 onUseStarterSet={app.addStarterExercises}
               />
             ) : (
-              <ul className="grid gap-3" data-testid="exercise-list">
+              <ul className="grid min-w-0 gap-3" data-testid="exercise-list">
                 {app.data.exercises.map((exercise) => (
-                  <li key={exercise.id}>
+                  <li key={exercise.id} className="min-w-0">
                     <ExerciseButton
                       exercise={exercise}
                       total={app.totals[exercise.id] ?? 0}

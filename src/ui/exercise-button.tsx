@@ -26,15 +26,18 @@ export function ExerciseButton({
   onUndo,
 }: ExerciseButtonProps) {
   return (
-    <div className="flex overflow-hidden rounded-3xl border border-stone-200 bg-[#fffdf8] shadow-sm">
+    <div className="flex w-full min-w-0 overflow-hidden rounded-3xl border border-stone-200 bg-[#fffdf8] shadow-sm">
       <button
         type="button"
         data-testid={`exercise-tap-${exercise.id}`}
-        className="flex min-h-24 flex-1 items-center justify-between gap-4 px-5 py-4 text-left transition hover:bg-teal-50/60 active:bg-teal-100"
+        className="flex min-h-24 min-w-0 flex-1 items-center justify-between gap-3 px-4 py-4 text-left transition hover:bg-teal-50/60 active:bg-teal-100 sm:gap-4 sm:px-5"
         onClick={onTap}
       >
-        <span className="min-w-0">
-          <span className="block truncate text-2xl font-semibold tracking-tight text-stone-900">
+        <span className="min-w-0 flex-1">
+          <span
+            className="block text-2xl font-semibold tracking-tight break-words text-stone-900 [overflow-wrap:anywhere]"
+            data-testid={`exercise-name-${exercise.id}`}
+          >
             {exercise.name}
           </span>
           <span className="mt-1 block text-base font-medium text-teal-800">
@@ -56,7 +59,7 @@ export function ExerciseButton({
       <button
         type="button"
         data-testid={`exercise-undo-${exercise.id}`}
-        className="min-w-16 border-l border-stone-200 px-3 text-sm font-semibold text-stone-600 enabled:hover:bg-stone-100 disabled:text-stone-300"
+        className="min-w-16 shrink-0 border-l border-stone-200 px-3 text-sm font-semibold text-stone-600 enabled:hover:bg-stone-100 disabled:text-stone-300"
         onClick={onUndo}
         disabled={!canUndo}
         aria-label={`Undo last ${exercise.name} entry`}
