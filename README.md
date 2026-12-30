@@ -36,7 +36,7 @@ Changing an exercise increment affects future taps only.
 
 ## Randomizer
 
-The randomizer queues exercises from the current list. Open **Setup** to choose an interval from 1 minute to 24 hours, then press **Go**. The first pick happens immediately; later picks follow that interval. Each pick adds 1 to that exercise's queue. Logging the exercise reduces the queue by 1, never below 0. Unfinished picks accumulate. The same exercise is not picked more than three times in a row unless it is the only exercise.
+The randomizer queues exercises from the current list. Open **Setup** to choose an interval from 1 minute to 24 hours, then press **Go**. The first pick happens immediately; later picks follow that interval. Saving a different interval while the randomizer is running applies any picks already due, then starts the next pick one full new interval after the save. Saving the same interval again does not move the schedule. Each pick adds 1 to that exercise's queue. Logging the exercise reduces the queue by 1, never below 0. Unfinished picks accumulate. The same exercise is not picked more than three times in a row unless it is the only exercise.
 
 **Stop** keeps the current queues. At local midnight every queue resets to 0 and the randomizer stays stopped until **Go** is pressed again. A pick that would land exactly on midnight does not happen. Logged totals are unchanged by the midnight reset.
 

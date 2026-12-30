@@ -39,7 +39,7 @@ Schema version `1` documents contain only `exercises` and `entries`. Load migrat
 
 ## Time
 
-Day, week, month, and year bounds are computed from the device's local timezone. Weeks start on Monday. Randomizer picks also use local time: the next pick is `intervalMs` after the previous pick, and a pick that would fall on or after the next local midnight is skipped. The UI refreshes "now" on an interval, when a pick or midnight is due, and when the tab becomes visible so overnight rollover stays accurate.
+Day, week, month, and year bounds are computed from the device's local timezone. Weeks start on Monday. Randomizer picks also use local time: the next pick is `intervalMs` after the previous pick, and a pick that would fall on or after the next local midnight is skipped. Saving a different interval while the randomizer is running first applies picks already due under the old interval, then schedules the next pick one full new interval after the save. Saving the same interval again leaves the schedule unchanged. The UI refreshes "now" on an interval, when a pick or midnight is due, and when the tab becomes visible so overnight rollover stays accurate.
 
 ## Later backend
 

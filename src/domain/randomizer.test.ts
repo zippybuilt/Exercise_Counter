@@ -245,6 +245,66 @@ describe('randomizer schedule and queues', () => {
     expect(queueCount(data, 'push')).toBe(0);
   });
 
+  it('starts a changed interval from the save time without backfilling elapsed picks', () => {
+    let data = withExercises(ownerExercises);
+    data = setRandomizerInterval(
+      data,
+      4 * 60 * 60_000,
+      new Date(2026, 11, 26, 8),
+      () => 0,
+    );
+    data = startRandomizer(data, new Date(2026, 11, 26, 8), () => 0);
+    expect(queueCount(data, 'push')).toBe(1);
+    expect(data.randomizer.nextPickAt).toBe(
+      new Date(2026, 11, 26, 12).toISOString(),
+    );
+
+    const savedAt = new Date(2026, 11, 26, 9);
+    data = setRandomizerInterval(data, 10 * 60_000, savedAt, () => 0.5);
+    expect(
+      queueCount(data, 'push') +
+        queueCount(data, 'sit') +
+        queueCount(data, 'super'),
+    ).toBe(1);
+    expect(data.randomizer.intervalMs).toBe(10 * 60_000);
+    expect(data.randomizer.nextPickAt).toBe(
+      new Date(2026, 11, 26, 9, 10).toISOString(),
+    );
+
+    const unchanged = setRandomizerInterval(
+      data,
+      10 * 60_000,
+      new Date(2026, 11, 26, 9, 5),
+      () => 0,
+    );
+    expect(unchanged).toBe(data);
+    expect(unchanged.randomizer.nextPickAt).toBe(
+      new Date(2026, 11, 26, 9, 10).toISOString(),
+    );
+  });
+
+  it('applies picks already due under the old interval before restarting a changed interval', () => {
+    let data = withExercises(ownerExercises);
+    data = setRandomizerInterval(
+      data,
+      60 * 60_000,
+      new Date(2026, 11, 26, 8),
+      () => 0,
+    );
+    const rng = sequenceRng([0, 0.4, 0.7]);
+    data = startRandomizer(data, new Date(2026, 11, 26, 8), rng);
+    expect(queueCount(data, 'push')).toBe(1);
+
+    const savedAt = new Date(2026, 11, 26, 10, 30);
+    data = setRandomizerInterval(data, 10 * 60_000, savedAt, rng);
+    expect(queueCount(data, 'push')).toBe(1);
+    expect(queueCount(data, 'sit')).toBe(1);
+    expect(queueCount(data, 'super')).toBe(1);
+    expect(data.randomizer.nextPickAt).toBe(
+      new Date(2026, 11, 26, 10, 40).toISOString(),
+    );
+  });
+
   it('resets leftover queues at midnight even if the randomizer was already stopped', () => {
     let data = withExercises(ownerExercises);
     data = startRandomizer(data, new Date(2026, 11, 26, 8), () => 0);

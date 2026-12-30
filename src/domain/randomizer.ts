@@ -199,19 +199,26 @@ export function setRandomizerInterval(
   now: Date,
   rng: Rng,
 ): AppData {
-  if (!isValidIntervalMs(intervalMs)) {
+  if (
+    !isValidIntervalMs(intervalMs) ||
+    intervalMs === data.randomizer.intervalMs
+  ) {
     return data;
   }
 
-  let next = withRandomizer(data, { intervalMs });
-  if (next.randomizer.running && next.randomizer.lastPickAt) {
-    const lastPickAt = new Date(next.randomizer.lastPickAt);
-    next = withRandomizer(next, {
-      nextPickAt: scheduleNextPickAt(lastPickAt, intervalMs),
-    });
-    next = syncRandomizer(next, now, rng);
+  if (!data.randomizer.running) {
+    return withRandomizer(data, { intervalMs });
   }
-  return next;
+
+  const caughtUp = syncRandomizer(data, now, rng);
+  if (!caughtUp.randomizer.running) {
+    return withRandomizer(caughtUp, { intervalMs });
+  }
+
+  return withRandomizer(caughtUp, {
+    intervalMs,
+    nextPickAt: scheduleNextPickAt(now, intervalMs),
+  });
 }
 
 export function reduceQueueForTap(
