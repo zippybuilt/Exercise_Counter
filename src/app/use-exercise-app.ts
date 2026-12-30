@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { loadAppData, saveAppData } from '../data/storage.ts';
+import { readAppData, saveAppData } from '../data/storage.ts';
 import {
   latestEntry,
   latestEntryForExercise,
@@ -13,6 +13,15 @@ import {
   updateExercise,
   validateExerciseInput,
 } from '../domain/exercise.ts';
+import {
+  reduceQueueForTap,
+  restoreQueueForUndo,
+  setRandomizerInterval,
+  startRandomizer,
+  stopRandomizer,
+  syncRandomizer,
+  type Rng,
+} from '../domain/randomizer.ts';
 import { STARTER_EXERCISES } from '../domain/starter.ts';
 import { totalsByExercise } from '../domain/totals.ts';
 import type {
@@ -34,14 +43,27 @@ type UseExerciseAppOptions = {
   store: KeyValueStore;
   clock: Clock;
   createId: IdFactory;
+  rng: Rng;
 };
+
+function hydrateAppData(store: KeyValueStore, clock: Clock, rng: Rng): AppData {
+  const loaded = readAppData(store);
+  const synced = syncRandomizer(loaded.data, clock.now(), rng);
+  if (loaded.valid && (loaded.migratedFromV1 || synced !== loaded.data)) {
+    saveAppData(store, synced);
+  }
+  return synced;
+}
 
 export function useExerciseApp({
   store,
   clock,
   createId,
+  rng,
 }: UseExerciseAppOptions) {
-  const [data, setData] = useState<AppData>(() => loadAppData(store));
+  const [data, setData] = useState<AppData>(() =>
+    hydrateAppData(store, clock, rng),
+  );
   const [timeframe, setTimeframe] = useState<Timeframe>('day');
   const [now, setNow] = useState(() => clock.now());
   const [undoNotice, setUndoNotice] = useState<UndoNotice | null>(null);
@@ -58,12 +80,26 @@ export function useExerciseApp({
     [store],
   );
 
+  const syncToNow = useCallback(() => {
+    const current = clock.now();
+    setNow(current);
+    setData((previous) => {
+      const synced = syncRandomizer(previous, current, rng);
+      if (synced !== previous) {
+        const saved = saveAppData(store, synced);
+        setSaveError(
+          saved ? null : 'Could not save to this device. Changes may be lost.',
+        );
+      }
+      return synced;
+    });
+  }, [clock, rng, store]);
+
   useEffect(() => {
-    const refreshNow = () => setNow(clock.now());
-    const intervalId = window.setInterval(refreshNow, 30_000);
+    const intervalId = window.setInterval(syncToNow, 30_000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
-        refreshNow();
+        syncToNow();
       }
     };
     document.addEventListener('visibilitychange', onVisible);
@@ -71,7 +107,17 @@ export function useExerciseApp({
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [clock]);
+  }, [syncToNow]);
+
+  useEffect(() => {
+    const nextEventMs = nextRandomizerEventMs(data, now);
+    if (nextEventMs === null) {
+      return;
+    }
+    const delay = Math.max(0, nextEventMs - clock.now().getTime());
+    const timeoutId = window.setTimeout(syncToNow, delay);
+    return () => window.clearTimeout(timeoutId);
+  }, [clock, data, now, syncToNow]);
 
   useEffect(() => {
     if (!undoNotice) {
@@ -94,9 +140,9 @@ export function useExerciseApp({
       }
       const entryId = createId();
       const loggedAt = clock.now();
-      const next = logTap(data, exerciseId, entryId, loggedAt);
-      persist(next);
-      const entry = latestEntry(next);
+      const logged = logTap(data, exerciseId, entryId, loggedAt);
+      persist(reduceQueueForTap(logged, exerciseId, entryId));
+      const entry = latestEntry(logged);
       if (entry) {
         setUndoNotice({ entry, exerciseName: exercise.name });
       }
@@ -109,9 +155,10 @@ export function useExerciseApp({
     if (!undoNotice) {
       return;
     }
-    persist(undoEntry(data, undoNotice.entry.id));
+    const undone = undoEntry(data, undoNotice.entry.id);
+    persist(restoreQueueForUndo(undone, undoNotice.entry.id, clock.now()));
     setUndoNotice(null);
-  }, [data, persist, undoNotice]);
+  }, [clock, data, persist, undoNotice]);
 
   const undoLatestForExercise = useCallback(
     (exerciseId: string) => {
@@ -119,12 +166,13 @@ export function useExerciseApp({
       if (!entry) {
         return;
       }
-      persist(undoEntry(data, entry.id));
+      const undone = undoEntry(data, entry.id);
+      persist(restoreQueueForUndo(undone, entry.id, clock.now()));
       if (undoNotice?.entry.id === entry.id) {
         setUndoNotice(null);
       }
     },
-    [data, persist, undoNotice],
+    [clock, data, persist, undoNotice],
   );
 
   const createExercise = useCallback(
@@ -175,12 +223,28 @@ export function useExerciseApp({
     if (data.exercises.length > 0) {
       return;
     }
-    let next = data;
-    for (const starter of STARTER_EXERCISES) {
-      next = addExercise(next, starter, createId());
-    }
-    persist(next);
+    persist(withStarterExercises(data, createId));
   }, [createId, data, persist]);
+
+  const startRandomizerSession = useCallback(() => {
+    const startedAt = clock.now();
+    let next =
+      data.exercises.length === 0 ? withStarterExercises(data, createId) : data;
+    next = startRandomizer(next, startedAt, rng);
+    persist(next);
+    setNow(startedAt);
+  }, [clock, createId, data, persist, rng]);
+
+  const stopRandomizerSession = useCallback(() => {
+    persist(stopRandomizer(data));
+  }, [data, persist]);
+
+  const saveRandomizerInterval = useCallback(
+    (intervalMs: number) => {
+      persist(setRandomizerInterval(data, intervalMs, clock.now(), rng));
+    },
+    [clock, data, persist, rng],
+  );
 
   const canUndoExercise = useCallback(
     (exerciseId: string) => Boolean(latestEntryForExercise(data, exerciseId)),
@@ -192,6 +256,7 @@ export function useExerciseApp({
     timeframe,
     setTimeframe,
     totals,
+    now,
     undoNotice,
     saveError,
     tapExercise,
@@ -202,6 +267,9 @@ export function useExerciseApp({
     removeExercise,
     reorderExercise,
     addStarterExercises,
+    startRandomizerSession,
+    stopRandomizerSession,
+    saveRandomizerInterval,
     canUndoExercise,
   };
 }
@@ -218,4 +286,37 @@ export function toFormValues(input: ExerciseInput): ExerciseFormValues {
     increment: String(input.increment),
     unit: input.unit ?? '',
   };
+}
+
+function withStarterExercises(data: AppData, createId: IdFactory): AppData {
+  let next = data;
+  for (const starter of STARTER_EXERCISES) {
+    next = addExercise(next, starter, createId());
+  }
+  return next;
+}
+
+function nextRandomizerEventMs(data: AppData, now: Date): number | null {
+  if (data.randomizer.running && data.randomizer.nextPickAt) {
+    const nextPickMs = Date.parse(data.randomizer.nextPickAt);
+    if (!Number.isNaN(nextPickMs)) {
+      return nextPickMs;
+    }
+  }
+
+  if (data.randomizer.queuesDate) {
+    const midnight = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + 1,
+    ).getTime();
+    const hasQueue = Object.values(data.randomizer.queues).some(
+      (count) => count > 0,
+    );
+    if (data.randomizer.running || hasQueue) {
+      return midnight;
+    }
+  }
+
+  return null;
 }

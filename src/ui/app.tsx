@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { findExercise } from '../domain/exercise.ts';
+import { queueCount } from '../domain/randomizer.ts';
 import { systemClock, type Clock } from '../platform/clock.ts';
 import { createId, type IdFactory } from '../platform/id.ts';
 import {
@@ -9,6 +10,8 @@ import {
 import { ConfigPanel } from './config-panel.tsx';
 import { EmptyState } from './empty-state.tsx';
 import { ExerciseButton } from './exercise-button.tsx';
+import { RandomizerBar } from './randomizer-bar.tsx';
+import { RandomizerSetup } from './randomizer-setup.tsx';
 import { TimeframeSwitcher } from './timeframe-switcher.tsx';
 import { UndoToast } from './undo-toast.tsx';
 import { useExerciseApp } from '../app/use-exercise-app.ts';
@@ -17,17 +20,25 @@ export type AppProps = {
   store?: KeyValueStore;
   clock?: Clock;
   createId?: IdFactory;
+  rng?: () => number;
 };
 
 const browserStorage = getBrowserStorage();
+const defaultRng = () => Math.random();
 
 export function App({
   store = browserStorage.store,
   clock = systemClock,
   createId: createIdProp = createId,
+  rng = defaultRng,
 }: AppProps) {
-  const app = useExerciseApp({ store, clock, createId: createIdProp });
-  const [view, setView] = useState<'home' | 'config'>('home');
+  const app = useExerciseApp({
+    store,
+    clock,
+    createId: createIdProp,
+    rng,
+  });
+  const [view, setView] = useState<'home' | 'config' | 'randomizer'>('home');
   const [startConfigWithForm, setStartConfigWithForm] = useState(false);
 
   const undoUnit = useMemo(() => {
@@ -41,11 +52,11 @@ export function App({
 
   return (
     <div className="min-h-dvh bg-[#f3efe6] text-stone-900">
-      <main className="mx-auto flex w-full min-w-0 max-w-xl flex-col gap-5 px-4 py-6 pb-28">
+      <main className="mx-auto flex w-full min-w-0 max-w-xl flex-col gap-5 px-4 py-6 pb-36">
         {view === 'home' ? (
           <>
             <header className="flex items-start justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <p className="text-sm font-semibold tracking-[0.18em] text-teal-800 uppercase">
                   Exercise Counter
                 </p>
@@ -56,7 +67,7 @@ export function App({
               <button
                 type="button"
                 data-testid="open-config"
-                className="min-h-11 rounded-2xl border border-stone-300 bg-[#fffdf8] px-4 font-semibold text-stone-800"
+                className="min-h-11 shrink-0 rounded-2xl border border-stone-300 bg-[#fffdf8] px-4 font-semibold text-stone-800"
                 onClick={() => {
                   setStartConfigWithForm(false);
                   setView('config');
@@ -65,6 +76,14 @@ export function App({
                 Manage
               </button>
             </header>
+
+            <RandomizerBar
+              randomizer={app.data.randomizer}
+              now={app.now}
+              onGo={app.startRandomizerSession}
+              onStop={app.stopRandomizerSession}
+              onSetup={() => setView('randomizer')}
+            />
 
             <TimeframeSwitcher
               value={app.timeframe}
@@ -99,6 +118,7 @@ export function App({
                     <ExerciseButton
                       exercise={exercise}
                       total={app.totals[exercise.id] ?? 0}
+                      queued={queueCount(app.data, exercise.id)}
                       timeframe={app.timeframe}
                       canUndo={app.canUndoExercise(exercise.id)}
                       onTap={() => app.tapExercise(exercise.id)}
@@ -109,7 +129,9 @@ export function App({
               </ul>
             )}
           </>
-        ) : (
+        ) : null}
+
+        {view === 'config' ? (
           <ConfigPanel
             exercises={app.data.exercises}
             startWithForm={startConfigWithForm}
@@ -125,7 +147,15 @@ export function App({
             onMove={app.reorderExercise}
             onDone={() => setView('home')}
           />
-        )}
+        ) : null}
+
+        {view === 'randomizer' ? (
+          <RandomizerSetup
+            intervalMs={app.data.randomizer.intervalMs}
+            onSave={app.saveRandomizerInterval}
+            onDone={() => setView('home')}
+          />
+        ) : null}
       </main>
 
       {app.undoNotice && view === 'home' ? (

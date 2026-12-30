@@ -95,16 +95,90 @@ test('keeps long exercise rows inside a 390px mobile viewport', async ({
     const row = rows.nth(index);
     const tap = row.locator('[data-testid^="exercise-tap-"]');
     const total = row.locator('[data-testid^="exercise-total-"]');
+    const queue = row.locator('[data-testid^="exercise-queue-"]');
     const undo = row.locator('[data-testid^="exercise-undo-"]');
 
     await tap.click();
     await expect(undo).toBeEnabled();
 
-    for (const control of [tap, total, undo]) {
+    for (const control of [tap, total, queue, undo]) {
       const box = await control.boundingBox();
       expect(box).not.toBeNull();
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(390);
     }
   }
+});
+
+test('randomizer setup, go, queue, log, undo, and stop', async ({ page }) => {
+  await page.getByTestId('use-starter-set').click();
+  await page.getByTestId('randomizer-setup').click();
+  await page.getByTestId('randomizer-hours-input').fill('4');
+  await page.getByTestId('randomizer-minutes-input').fill('0');
+  await page.getByTestId('randomizer-setup-save').click();
+  await expect(page.getByText('Every 4 hours')).toBeVisible();
+
+  await page.getByTestId('randomizer-go').click();
+  await expect(page.getByTestId('randomizer-stop')).toBeVisible();
+
+  const queued = page.locator('[data-queued="true"]');
+  await expect(queued).toHaveCount(1);
+  await expect(queued).toHaveText('1');
+
+  const queueTestId = await queued.getAttribute('data-testid');
+  expect(queueTestId).toBeTruthy();
+  const exerciseId = queueTestId!.replace('exercise-queue-', '');
+  await page.getByTestId(`exercise-tap-${exerciseId}`).click();
+  await expect(page.getByTestId(`exercise-queue-${exerciseId}`)).toHaveText(
+    '0',
+  );
+
+  await page.getByTestId('undo-toast-button').click();
+  await expect(page.getByTestId(`exercise-queue-${exerciseId}`)).toHaveText(
+    '1',
+  );
+
+  await page.getByTestId('randomizer-stop').click();
+  await expect(page.getByTestId('randomizer-go')).toBeVisible();
+  await expect(page.getByTestId(`exercise-queue-${exerciseId}`)).toHaveText(
+    '1',
+  );
+});
+
+test('shows a red queue box on a 390px screen without horizontal overflow', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByTestId('randomizer-go').click();
+  await expect(page.getByText('Pushups')).toBeVisible();
+
+  const queued = page.locator('[data-queued="true"]');
+  await expect(queued).toHaveCount(1);
+  await expect(queued).toHaveClass(/bg-red-600/);
+
+  const overflow = await page.evaluate(() => ({
+    innerWidth: window.innerWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+  }));
+  expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.innerWidth);
+
+  const box = await queued.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+
+  await page.getByTestId('randomizer-setup').click();
+  await expect(page.getByTestId('randomizer-setup-screen')).toBeVisible();
+  const setupOverflow = await page.evaluate(() => ({
+    innerWidth: window.innerWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+  }));
+  expect(setupOverflow.scrollWidth).toBeLessThanOrEqual(
+    setupOverflow.innerWidth,
+  );
+
+  const minutes = page.getByTestId('randomizer-minutes-input');
+  const minutesBox = await minutes.boundingBox();
+  expect(minutesBox).not.toBeNull();
+  expect(minutesBox!.x + minutesBox!.width).toBeLessThanOrEqual(390);
 });

@@ -34,10 +34,18 @@ Each tap stores a timestamped entry with the increment that was configured at th
 
 Changing an exercise increment affects future taps only.
 
+## Randomizer
+
+The randomizer queues exercises from the current list. Open **Setup** to choose an interval from 1 minute to 24 hours, then press **Go**. The first pick happens immediately; later picks follow that interval. Each pick adds 1 to that exercise's queue. Logging the exercise reduces the queue by 1, never below 0. Unfinished picks accumulate. The same exercise is not picked more than three times in a row unless it is the only exercise.
+
+**Stop** keeps the current queues. At local midnight every queue resets to 0 and the randomizer stays stopped until **Go** is pressed again. A pick that would land exactly on midnight does not happen. Logged totals are unchanged by the midnight reset.
+
+If the app was closed, due picks are filled in on the original schedule when it opens again. If midnight passed in the meantime, queues are cleared and the randomizer stays stopped.
+
 ## First run
 
-The app starts empty. Add exercises yourself, or tap **Use starter set** if you want a sample list. Starter data is never written unless you choose it.
+The app starts empty. Add exercises yourself, or tap **Use starter set** if you want a sample list. Starter data is never written unless you choose it. Pressing **Go** with an empty list loads the starter set and makes the first pick.
 
 ## Data
 
-Exercises and tap history live under the `exercise-counter` `localStorage` key with schema version `1`. Empty or malformed storage falls back to a clean empty state.
+Exercises, tap history, and randomizer state live under the `exercise-counter` `localStorage` key with schema version `2`. Schema version `1` data is migrated on load so existing exercises and history are kept. Empty or malformed storage falls back to a clean empty state.
