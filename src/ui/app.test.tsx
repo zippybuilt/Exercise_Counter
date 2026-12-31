@@ -5,7 +5,10 @@ import { STORAGE_KEY } from '../data/storage.ts';
 import { createMemoryStorage } from '../platform/storage-port.ts';
 import { App } from './app.tsx';
 
-function renderApp(now = new Date(2026, 11, 26, 12)) {
+function renderApp(
+  now = new Date(2026, 11, 26, 12),
+  rng: () => number = () => 0,
+) {
   const store = createMemoryStorage();
   let nextId = 1;
   const view = render(
@@ -13,6 +16,7 @@ function renderApp(now = new Date(2026, 11, 26, 12)) {
       store={store}
       clock={{ now: () => now }}
       createId={() => `id-${nextId++}`}
+      rng={rng}
     />,
   );
   return { store, view, user: userEvent.setup() };
@@ -117,5 +121,81 @@ describe('exercise counter app', () => {
     expect(screen.getByTestId('exercise-total-id-1')).toHaveTextContent(
       '20 reps',
     );
+  });
+
+  it('loads starter exercises on Go when the list is empty and queues the first pick', async () => {
+    const { user } = renderApp();
+    await user.click(screen.getByTestId('randomizer-go'));
+    expect(screen.getByText('Pushups')).toBeInTheDocument();
+    expect(screen.getByTestId('exercise-queue-id-1')).toHaveTextContent('1');
+    expect(screen.getByTestId('exercise-queue-id-1')).toHaveAttribute(
+      'data-queued',
+      'true',
+    );
+    expect(screen.getByTestId('randomizer-stop')).toBeInTheDocument();
+  });
+
+  it('reduces a queue on tap and restores it when that tap is undone', async () => {
+    const { user } = renderApp();
+    await addPushups(user);
+    await user.click(screen.getByTestId('randomizer-go'));
+    expect(screen.getByTestId('exercise-queue-id-1')).toHaveTextContent('1');
+
+    await user.click(screen.getByTestId('exercise-tap-id-1'));
+    expect(screen.getByTestId('exercise-total-id-1')).toHaveTextContent(
+      '20 reps',
+    );
+    expect(screen.getByTestId('exercise-queue-id-1')).toHaveTextContent('0');
+
+    await user.click(screen.getByTestId('undo-toast-button'));
+    expect(screen.getByTestId('exercise-total-id-1')).toHaveTextContent(
+      '0 reps',
+    );
+    expect(screen.getByTestId('exercise-queue-id-1')).toHaveTextContent('1');
+  });
+
+  it('saves a randomizer interval from the setup screen', async () => {
+    const { user } = renderApp();
+    await user.click(screen.getByTestId('randomizer-setup'));
+    await user.clear(screen.getByTestId('randomizer-hours-input'));
+    await user.type(screen.getByTestId('randomizer-hours-input'), '4');
+    await user.clear(screen.getByTestId('randomizer-minutes-input'));
+    await user.type(screen.getByTestId('randomizer-minutes-input'), '0');
+    await user.click(screen.getByTestId('randomizer-setup-save'));
+    expect(screen.getByText('Every 4 hours')).toBeInTheDocument();
+  });
+
+  it('migrates saved v1 exercises and history on first load', () => {
+    const store = createMemoryStorage({
+      [STORAGE_KEY]: JSON.stringify({
+        version: 1,
+        exercises: [
+          { id: 'push', name: 'Pushups', increment: 20, unit: 'reps' },
+        ],
+        entries: [
+          {
+            id: 'entry-1',
+            exerciseId: 'push',
+            amount: 20,
+            loggedAt: new Date(2026, 11, 26, 9).toISOString(),
+          },
+        ],
+      }),
+    });
+
+    render(
+      <App
+        store={store}
+        clock={{ now: () => new Date(2026, 11, 26, 12) }}
+        createId={() => 'id-new'}
+        rng={() => 0}
+      />,
+    );
+
+    expect(screen.getByText('Pushups')).toBeInTheDocument();
+    expect(screen.getByTestId('exercise-total-push')).toHaveTextContent(
+      '20 reps',
+    );
+    expect(store.getItem(STORAGE_KEY)).toContain('"version":2');
   });
 });

@@ -1,4 +1,10 @@
-import type { AppData, Exercise, ExerciseInput } from './types.ts';
+import { emptyRandomizer, removeExerciseFromRandomizer } from './randomizer.ts';
+import {
+  STORAGE_SCHEMA_VERSION,
+  type AppData,
+  type Exercise,
+  type ExerciseInput,
+} from './types.ts';
 
 export const MAX_EXERCISE_NAME_LENGTH = 40;
 export const MAX_EXERCISE_UNIT_LENGTH = 12;
@@ -7,7 +13,12 @@ export type ExerciseValidationResult =
   { ok: true; value: ExerciseInput } | { ok: false; error: string };
 
 export function emptyAppData(): AppData {
-  return { version: 1, exercises: [], entries: [] };
+  return {
+    version: STORAGE_SCHEMA_VERSION,
+    exercises: [],
+    entries: [],
+    randomizer: emptyRandomizer(),
+  };
 }
 
 export function validateExerciseInput(input: {
@@ -75,11 +86,12 @@ export function updateExercise(
 }
 
 export function deleteExercise(data: AppData, exerciseId: string): AppData {
-  return {
+  const withoutExercise: AppData = {
     ...data,
     exercises: data.exercises.filter((exercise) => exercise.id !== exerciseId),
     entries: data.entries.filter((entry) => entry.exerciseId !== exerciseId),
   };
+  return removeExerciseFromRandomizer(withoutExercise, exerciseId);
 }
 
 export function moveExercise(

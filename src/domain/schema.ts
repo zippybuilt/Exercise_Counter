@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { STORAGE_SCHEMA_VERSION, type AppData } from './types.ts';
+import { emptyRandomizer, isValidIntervalMs } from './randomizer.ts';
+import {
+  LEGACY_STORAGE_SCHEMA_VERSION,
+  STORAGE_SCHEMA_VERSION,
+  type AppData,
+  type AppDataV1,
+} from './types.ts';
 
 const exerciseSchema = z.object({
   id: z.string().min(1),
@@ -15,16 +21,54 @@ const tapEntrySchema = z.object({
   loggedAt: z.string().min(1),
 });
 
-export const appDataSchema = z.object({
-  version: z.literal(STORAGE_SCHEMA_VERSION),
+const randomizerSchema = z.object({
+  intervalMs: z.number().int().refine(isValidIntervalMs),
+  running: z.boolean(),
+  sessionDate: z.string().nullable(),
+  queuesDate: z.string().nullable(),
+  lastPickAt: z.string().nullable(),
+  nextPickAt: z.string().nullable(),
+  queues: z.record(z.string(), z.number().int().nonnegative()),
+  recentPicks: z.array(z.string().min(1)),
+  queueReductions: z.record(z.string(), z.string().min(1)),
+});
+
+export const appDataV1Schema = z.object({
+  version: z.literal(LEGACY_STORAGE_SCHEMA_VERSION),
   exercises: z.array(exerciseSchema),
   entries: z.array(tapEntrySchema),
 });
 
+export const appDataSchema = z.object({
+  version: z.literal(STORAGE_SCHEMA_VERSION),
+  exercises: z.array(exerciseSchema),
+  entries: z.array(tapEntrySchema),
+  randomizer: randomizerSchema,
+});
+
+export function migrateAppDataV1(data: AppDataV1): AppData {
+  return {
+    version: STORAGE_SCHEMA_VERSION,
+    exercises: data.exercises,
+    entries: data.entries,
+    randomizer: emptyRandomizer(),
+  };
+}
+
 export function parseAppData(value: unknown): AppData | null {
-  const parsed = appDataSchema.safeParse(value);
-  if (!parsed.success) {
-    return null;
+  const current = appDataSchema.safeParse(value);
+  if (current.success) {
+    return current.data;
   }
-  return parsed.data;
+
+  const legacy = appDataV1Schema.safeParse(value);
+  if (legacy.success) {
+    return migrateAppDataV1(legacy.data);
+  }
+
+  return null;
+}
+
+export function isLegacyAppData(value: unknown): boolean {
+  return appDataV1Schema.safeParse(value).success;
 }
